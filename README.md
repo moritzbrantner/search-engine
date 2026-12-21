@@ -86,6 +86,25 @@ measurements are **informational**, not portable performance guarantees or
 blocking CI timing budgets. The focused candidate-count regression lives in
 `tests/tantivy_index.rs`.
 
+### Consumer fixture checks
+
+Run either named workload in a separate process to isolate its peak RSS.
+
+```sh
+cargo build --release --locked --example bench_indexed
+for workload in document-search media-similarity; do
+  /usr/bin/time -f '%M KiB RSS' target/release/examples/bench_indexed "$workload"
+done
+```
+
+Each command checks ordered hits, revisions, metadata, facets and the
+update/delete/reopen/rebuild sequence before emitting one JSON report.
+See [measurement scope and fixture sources](docs/performance-evidence.md#consumer-projections-v1).
+To add a fixture, define a projection, query, keyword facet and independent
+ordered hit lists in `examples/consumer/fixtures.rs`. Register it in `consumer::run`
+and CI. The shared lifecycle removes the first row's text and deletes the
+second row. Keep the fixture within one default result page.
+
 ## Boundaries and authority
 
 - Search Engine: typed projections, posting-list retrieval, Boolean/range
