@@ -47,3 +47,7 @@ jobs:
           jq -s -e '.[0].matches == .[1].matches and .[0].facets == .[1].facets' /tmp/search-rebuilt.json /tmp/search-updated.json
       - name: Informational index/reference work and timings
         run: cargo run --locked --example bench_indexed
+      - name: Check consumer search results and lifecycle
+        run: |
+          cargo run --locked --example bench_indexed -- document-search
+          cargo run --locked --example bench_indexed -- media-similarity
