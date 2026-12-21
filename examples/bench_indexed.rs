@@ -1,5 +1,6 @@
 //! Informational cold-index / warm-query measurements; no CI latency gate.
 //! Run: cargo run --release --locked --example bench_indexed
+mod consumer;
 use std::hint::black_box;
 use std::time::Instant;
 
@@ -16,6 +17,9 @@ fn schema() -> Schema {
 }
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
+    if let Some(name) = std::env::args().nth(1) {
+        return consumer::run(&name);
+    }
     for size in [100usize, 1_000, 5_000] {
         let documents: Vec<_> = (0..size)
             .map(|id| {
