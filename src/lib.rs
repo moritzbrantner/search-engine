@@ -399,7 +399,7 @@ fn matches_predicate(document: &Document, predicate: &Predicate) -> bool {
                 Some(Value::Text(value) | Value::Keyword(value)) => value,
                 _ => return false,
             };
-            haystack.to_lowercase().contains(&text.to_lowercase())
+            fold_case(haystack).contains(&fold_case(text))
         }
         Predicate::Range {
             field,
@@ -423,6 +423,12 @@ fn matches_predicate(document: &Document, predicate: &Predicate) -> bool {
             .any(|child| matches_predicate(document, child)),
         Predicate::Not(child) => !matches_predicate(document, child),
     }
+}
+
+/// Unicode lowercase with one form of sigma. `str::to_lowercase` picks 'ς' or 'σ' from the
+/// neighbouring letters, which differ between a substring query and the text it occurs in.
+fn fold_case(text: &str) -> String {
+    text.to_lowercase().replace('ς', "σ")
 }
 
 fn compare_values(left: &Value, right: &Value) -> Option<Ordering> {

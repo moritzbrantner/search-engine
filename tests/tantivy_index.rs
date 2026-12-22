@@ -429,3 +429,31 @@ fn latest_revision_includes_committed_deletions_across_restart_and_rebuild() {
     assert_eq!(index.latest_revision("source"), Some(9));
     assert_eq!(index.latest_revision("invalid"), None);
 }
+
+#[test]
+fn text_contains_ignores_case_and_position_of_greek_sigma() {
+    let temp = tempdir().unwrap();
+    // `str::to_lowercase` turns a word-final capital sigma into 'ς' but every other one into
+    // 'σ', so a query that stops after a sigma used to miss the words it is a prefix of.
+    let docs = vec![
+        Document::new("upper", 1).field("filename", Value::Text("ΟΔΥΣΣΕΥΣ".into())),
+        Document::new("lower", 1).field("filename", Value::Text("Οδυσσευς".into())),
+        Document::new("other", 1).field("filename", Value::Text("Πηνελοπη".into())),
+    ];
+    let reference = reference(&docs);
+    let mut index = TantivyIndex::open(temp.path(), schema()).unwrap();
+    index
+        .apply_batch(
+            &docs
+                .iter()
+                .cloned()
+                .map(|document| Mutation::Upsert { document })
+                .collect::<Vec<_>>(),
+        )
+        .unwrap();
+    for needle in ["ΟΔΥΣ", "οδυσ", "ΣΕΥΣ", "σευς", "Σ", "ς"] {
+        let query = request(Predicate::TextContains("filename".into(), needle.into()));
+        assert_same(&reference, &index, std::slice::from_ref(&query));
+        assert_eq!(reference.search(&query).unwrap().total, 2, "{needle}");
+    }
+}
