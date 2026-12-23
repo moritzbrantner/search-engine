@@ -122,6 +122,4 @@ second row. Keep the fixture within one default result page.
 
 The [Decision Atlas](docs/DECISION-ATLAS.md) records approved owner intent,
 separate from implementation and acceptance. `conventions.json`
-selects live `rust-performance`. Generate managed policy files only through
-`coding-tooling conventions update`, and verify with
-`coding-tooling conventions check`. Repository instructions: [AGENTS.md](AGENTS.md).
+selects live `rust-performance`; no copy of the rules is kept here. Repository instructions: [AGENTS.md](AGENTS.md).

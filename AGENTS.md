@@ -10,7 +10,7 @@ Read `README.md`, `docs/DECISION-ATLAS.md` and `.repository.toml` before impleme
 
 ## Conventions
 
-This repo was empty, with **no pinned/installed conventions**. `conventions.json` selects `rust-performance` (inheriting Rust, benchmarking and base). Before serious implementation, resolve the current source described at https://moritzbrantner.github.io/coding-agent-conventions/agent-tool.json and install via `coding-tooling conventions update`. Commit the actual generated `conventions.lock.json` and `.conventions/`; never fabricate them or assume cache integrity means source freshness. Repository-local exceptions belong here.
+`conventions.json` selects `rust-performance` (inheriting Rust, benchmarking and base). Before implementing, read the current rules in `coding-agent-conventions` (`coding-tooling conventions resolve` lists them; no copy is kept here). Repository-local exceptions belong here.
 
 ## Delivery
 
