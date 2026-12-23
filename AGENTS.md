@@ -10,7 +10,7 @@ Read `README.md`, `docs/DECISION-ATLAS.md` and `.repository.toml` before impleme
 
 ## Conventions
 
-`conventions.json` selects `rust-performance` (inheriting Rust, benchmarking and base), installed in `.conventions/`; read `.conventions/index.md` before implementing. Refresh it with `coding-tooling conventions update` and commit the generated `conventions.lock.json` and `.conventions/`; never fabricate them or assume cache integrity means source freshness. Repository-local exceptions belong here.
+`conventions.json` selects `rust-performance` (inheriting Rust, benchmarking and base). Before implementing, read the current rules in `coding-agent-conventions` (`coding-tooling conventions resolve` lists them; no copy is kept here). Repository-local exceptions belong here.
 
 ## Delivery
 
