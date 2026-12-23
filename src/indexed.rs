@@ -12,9 +12,10 @@ use std::path::Path;
 use serde::{Deserialize, Serialize};
 use tantivy::collector::DocSetCollector;
 use tantivy::query::{AllQuery, BooleanQuery, EmptyQuery, Occur, Query, RangeQuery, TermQuery};
+use tantivy::schema::document::{DeserializeError, DocumentDeserialize, DocumentDeserializer};
 use tantivy::schema::{
-    INDEXED, IndexRecordOption, STORED, STRING, Schema as TantivySchema, TantivyDocument,
-    TextFieldIndexing, TextOptions, Value as TantivyValue,
+    INDEXED, IndexRecordOption, OwnedValue, STORED, STRING, Schema as TantivySchema,
+    TantivyDocument, TextFieldIndexing, TextOptions, Value as TantivyValue,
 };
 use tantivy::tokenizer::{NgramTokenizer, TextAnalyzer};
 use tantivy::{Index, IndexReader, IndexWriter, Term};
@@ -278,20 +279,28 @@ impl TantivyIndex {
         let predicate = self.query(&request.predicate)?;
         let query = BooleanQuery::new(vec![(Occur::Must, live), (Occur::Must, predicate)]);
         let searcher = self.reader.searcher();
-        let candidates = searcher.search(&query, &DocSetCollector)?;
-        let mut matching: Vec<Document> = Vec::new();
+        // In address order, neighbouring candidates share one decompressed store block.
+        let mut candidates: Vec<_> = searcher
+            .search(&query, &DocSetCollector)?
+            .into_iter()
+            .collect();
+        candidates.sort_unstable();
+        let mut matching: Vec<&Document> = Vec::new();
         let mut exact_evaluations = 0;
 
         for address in &candidates {
-            let stored: TantivyDocument = searcher.doc(*address)?;
-            let operation = decode(&names, &stored)?;
-            if let Mutation::Upsert { document } = operation {
-                exact_evaluations += 1;
-                // Trigram posting lists can have false positives for long
-                // substrings; this final check retains the reference contract.
-                if matches_predicate(&document, &request.predicate) {
-                    matching.push(document);
+            // `state` holds every committed record already decoded, so only the ID is read.
+            let StoredId(id) = searcher.doc(*address)?;
+            match self.state.get(&id) {
+                Some(Mutation::Upsert { document }) => {
+                    exact_evaluations += 1;
+                    // Trigram posting lists can have false positives for long
+                    // substrings; this final check retains the reference contract.
+                    if matches_predicate(document, &request.predicate) {
+                        matching.push(document);
+                    }
                 }
+                _ => return Err(IndexedError::CorruptIndex(id)),
             }
         }
         if let Some(sort) = &request.sort {
@@ -324,7 +333,7 @@ impl TantivyIndex {
             .skip(request.offset)
             .take(request.limit)
             .map(|d| SearchHit {
-                id: d.id,
+                id: d.id.clone(),
                 revision: d.revision,
             })
             .collect();
@@ -358,11 +367,14 @@ impl TantivyIndex {
             }
             Predicate::Exists(field) => term_query(names.get_field(PRESENCE)?, field),
             Predicate::TextContains(field, needle) => {
-                if needle.is_empty() {
+                // Indexed text keeps whichever sigma lowercasing produced there, so grams with
+                // one cannot narrow the candidates; the exact check folds both forms.
+                let mut grams = grams(&needle.to_lowercase());
+                grams.retain(|gram| !gram.contains(['σ', 'ς']));
+                if grams.is_empty() {
                     term_query(names.get_field(PRESENCE)?, field)
                 } else {
                     let gram_field = names.get_field(&gram_name(field))?;
-                    let grams = grams(&needle.to_lowercase());
                     Box::new(BooleanQuery::new(
                         grams
                             .into_iter()
@@ -560,6 +572,21 @@ fn decode(names: &TantivySchema, doc: &TantivyDocument) -> Result<Mutation, Inde
     Ok(record)
 }
 
+/// The ID of a stored record. `project` writes it as the first stored field, so the payload
+/// and stored text behind it stay undecoded.
+struct StoredId(String);
+
+impl DocumentDeserialize for StoredId {
+    fn deserialize<'de, D: DocumentDeserializer<'de>>(
+        mut deserializer: D,
+    ) -> Result<Self, DeserializeError> {
+        match deserializer.next_field::<OwnedValue>()? {
+            Some((_, OwnedValue::Str(id))) => Ok(Self(id)),
+            _ => Err(DeserializeError::custom("missing stored record ID")),
+        }
+    }
+}
+
 fn load_state(
     reader: &IndexReader,
     index: &Index,
@@ -587,7 +614,7 @@ fn term_query(field: tantivy::schema::Field, text: &str) -> Box<dyn Query> {
 
 fn grams(text: &str) -> BTreeSet<String> {
     let chars: Vec<char> = text.chars().collect();
-    let size = chars.len().min(3);
+    let size = chars.len().clamp(1, 3);
     chars
         .windows(size)
         .map(|chunk| chunk.iter().collect())
